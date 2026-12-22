@@ -1,0 +1,347 @@
+package pl.automobhunter;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.*;
+
+public class HunterController {
+    private final ModConfig config;
+    private boolean running;
+    private boolean eating;
+    private boolean controlling;
+    private String status = "Zatrzymany";
+
+    private LivingEntity target;
+    private List<BlockPos> path = new ArrayList<>();
+    private int pathIndex;
+    private int ticks;
+    private int nextPathTick;
+    private int nextSearchTick;
+    private Vec3 lastProgressPos = Vec3.ZERO;
+    private int lastProgressTick;
+    private int stuckCount;
+    private final Map<Integer, Integer> ignored = new HashMap<>();
+    private Vec3 lootPos;
+    private int lootUntil;
+    private int previousSlot = -1;
+
+    public HunterController(ModConfig config) {
+        this.config = config;
+    }
+
+    public boolean isRunning() { return running; }
+
+    public String status() { return status; }
+
+    public String targetInfo() {
+        if (target == null) return "";
+        return String.format("Cel: %s (%.0f/%.0f HP)", target.getType().getDescription().getString(),
+                target.getHealth(), target.getMaxHealth());
+    }
+
+    public void start() {
+        running = true;
+        status = "Szukanie...";
+        ignored.clear();
+        nextSearchTick = 0;
+    }
+
+    public void stop(String reason) {
+        Minecraft mc = Minecraft.getInstance();
+        running = false;
+        status = reason;
+        finishEating(mc);
+        releaseKeys(mc);
+        clearTarget();
+        lootPos = null;
+    }
+
+    public void tick(Minecraft mc) {
+        if (!running) return;
+        ticks++;
+        LocalPlayer player = mc.player;
+        if (player == null || mc.level == null || mc.gameMode == null) {
+            stop("Zatrzymany (brak świata)");
+            return;
+        }
+        if (player.isDeadOrDying()) {
+            if (config.stopOnDeath) stop("Zatrzymany po śmierci");
+            else idle(mc, "Oczekiwanie na odrodzenie");
+            return;
+        }
+        // inne okna (ekwipunek, czat, skrzynia) wstrzymują bota
+        if (mc.screen != null && !(mc.screen instanceof HunterScreen)) {
+            idle(mc, "Pauza (otwarte okno)");
+            return;
+        }
+        if (player.isSpectator()) {
+            idle(mc, "Niedostępne w trybie obserwatora");
+            return;
+        }
+        if (config.autoEat && mc.screen == null && handleEating(mc, player)) return;
+        finishEating(mc);
+        if (!config.huntingEnabled) {
+            idle(mc, "Polowanie wyłączone w ustawieniach");
+            return;
+        }
+
+        if (target != null && (!target.isAlive() || target.isRemoved())) {
+            if (config.pickupItems) {
+                lootPos = target.position();
+                lootUntil = ticks + 160;
+            }
+            clearTarget();
+            nextSearchTick = 0;
+        } else if (target != null && player.distanceTo(target) > config.searchRange + 8) {
+            clearTarget();
+        }
+
+        if (lootPos != null && collectLoot(mc, player)) return;
+
+        if (ticks >= nextSearchTick) {
+            nextSearchTick = ticks + 10;
+            LivingEntity nearest = findNearest(mc, player);
+            if (nearest != target) {
+                clearTarget();
+                target = nearest;
+                resetProgress(player);
+            }
+        }
+        if (target == null) {
+            idle(mc, config.selectedMobs.isEmpty() ? "Nie zaznaczono potworów" : "Czekam na potwory...");
+            return;
+        }
+        hunt(mc, player);
+    }
+
+    private LivingEntity findNearest(Minecraft mc, LocalPlayer player) {
+        ignored.values().removeIf(until -> until <= ticks);
+        LivingEntity result = null;
+        double bestDist = (double) config.searchRange * config.searchRange;
+        for (Entity e : mc.level.entitiesForRendering()) {
+            if (!(e instanceof LivingEntity living) || !living.isAlive() || ignored.containsKey(e.getId())) continue;
+            String id = BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString();
+            double dist = player.distanceToSqr(e);
+            if (dist <= bestDist && config.selectedMobs.contains(id)) {
+                bestDist = dist;
+                result = living;
+            }
+        }
+        return result;
+    }
+
+    private void hunt(Minecraft mc, LocalPlayer player) {
+        double dist = Math.sqrt(target.getBoundingBox().distanceToSqr(player.getEyePosition()));
+        boolean visible = player.hasLineOfSight(target);
+        double reach = player.entityInteractionRange();
+
+        if (visible && dist <= reach) {
+            status = "Atak";
+            selectWeapon(player);
+            lookAt(player, target.getBoundingBox().getCenter(), 40);
+            resetProgress(player);
+            boolean tooClose = dist > config.attackDistance;
+            boolean retreat = target.getType() == EntityType.CREEPER
+                    && player.getAttackStrengthScale(0.5f) < 0.9f;
+            setKeys(mc, !retreat && tooClose, retreat, player.isInWater());
+            if (player.getAttackStrengthScale(0.5f) >= 0.95f) {
+                mc.gameMode.attack(player, target);
+                player.swing(InteractionHand.MAIN_HAND);
+            }
+            return;
+        }
+
+        status = "Zbliżanie się do celu";
+        if (!moveTo(mc, player, target.position())) {
+            ignored.put(target.getId(), ticks + 300);
+            clearTarget();
+            releaseKeys(mc);
+        }
+    }
+
+    private boolean collectLoot(Minecraft mc, LocalPlayer player) {
+        ItemEntity item = null;
+        double best = Double.MAX_VALUE;
+        for (Entity e : mc.level.entitiesForRendering()) {
+            if (e instanceof ItemEntity drop && drop.isAlive() && drop.position().distanceToSqr(lootPos) < 36) {
+                double d = player.distanceToSqr(drop);
+                if (d < best) {
+                    best = d;
+                    item = drop;
+                }
+            }
+        }
+        // przez chwilę po zabiciu czekamy, aż pojawią się przedmioty
+        boolean waiting = item == null && lootUntil - ticks > 140;
+        if (ticks >= lootUntil || (item == null && !waiting)) {
+            lootPos = null;
+            path.clear();
+            return false;
+        }
+        status = "Zbieranie przedmiotów";
+        if (waiting) {
+            releaseKeys(mc);
+        } else if (!moveTo(mc, player, item.position())) {
+            lootPos = null;
+            return false;
+        }
+        return true;
+    }
+
+    /** Zwraca false, gdy nie da się dojść do celu. */
+    private boolean moveTo(Minecraft mc, LocalPlayer player, Vec3 goal) {
+        BlockPos start = BlockPos.containing(player.getX(), player.getY() + 0.2, player.getZ());
+        if (ticks - lastProgressTick >= 40) {
+            if (player.position().distanceToSqr(lastProgressPos) < 0.6) {
+                stuckCount++;
+                nextPathTick = 0;
+                path.clear();
+            } else {
+                stuckCount = 0;
+            }
+            lastProgressPos = player.position();
+            lastProgressTick = ticks;
+            if (stuckCount >= 3) return false;
+        }
+        if (ticks >= nextPathTick || (pathIndex >= path.size() && ticks >= nextPathTick - 10)) {
+            path = Pathfinder.find(mc.level, start, BlockPos.containing(goal.x, goal.y + 0.2, goal.z));
+            pathIndex = 0;
+            nextPathTick = ticks + 20;
+        }
+        while (pathIndex < path.size()) {
+            BlockPos p = path.get(pathIndex);
+            double dx = p.getX() + 0.5 - player.getX();
+            double dz = p.getZ() + 0.5 - player.getZ();
+            if (dx * dx + dz * dz > 0.2 || Math.abs(p.getY() - player.getY()) > 1.2) break;
+            pathIndex++;
+        }
+        Vec3 waypoint;
+        if (pathIndex < path.size()) {
+            BlockPos p = path.get(pathIndex);
+            waypoint = new Vec3(p.getX() + 0.5, p.getY(), p.getZ() + 0.5);
+        } else if (player.position().distanceToSqr(goal) < 4) {
+            waypoint = goal;
+        } else {
+            releaseKeys(mc);
+            // pusta droga: czekamy na kolejną próbę, a wykrywanie utknięcia przerwie pętlę
+            return true;
+        }
+        float error = lookAt(player, new Vec3(waypoint.x, player.getEyeY(), waypoint.z), 30);
+        boolean jump = player.isInWater()
+                || (player.onGround() && (waypoint.y - player.getY() > 0.6 || player.horizontalCollision));
+        setKeys(mc, error < 45, false, jump);
+        return true;
+    }
+
+    /** Płynny obrót; zwraca pozostały błąd kąta w poziomie. */
+    private float lookAt(LocalPlayer player, Vec3 point, float maxTurn) {
+        Vec3 d = point.subtract(player.getEyePosition());
+        float yaw = (float) (Mth.atan2(d.z, d.x) * 180 / Math.PI) - 90f;
+        float pitch = (float) -(Mth.atan2(d.y, Math.sqrt(d.x * d.x + d.z * d.z)) * 180 / Math.PI);
+        float delta = Mth.wrapDegrees(yaw - player.getYRot());
+        player.setYRot(player.getYRot() + Mth.clamp(delta, -maxTurn, maxTurn));
+        player.setXRot(Mth.clamp(pitch, -90, 90));
+        return Math.max(0, Math.abs(delta) - maxTurn);
+    }
+
+    private void selectWeapon(LocalPlayer player) {
+        int axe = -1;
+        for (int i = 0; i < 9; i++) {
+            ItemStack stack = player.getInventory().getItem(i);
+            if (stack.is(ItemTags.SWORDS)) {
+                player.getInventory().setSelectedSlot(i);
+                return;
+            }
+            if (axe < 0 && stack.is(ItemTags.AXES)) axe = i;
+        }
+        if (axe >= 0) player.getInventory().setSelectedSlot(axe);
+    }
+
+    private boolean handleEating(Minecraft mc, LocalPlayer player) {
+        if (eating) {
+            if (player.isUsingItem()) {
+                status = "Jedzenie";
+                mc.options.keyUse.setDown(true);
+                return true;
+            }
+            finishEating(mc);
+            return false;
+        }
+        if (player.getFoodData().getFoodLevel() > config.hungerThreshold) return false;
+        for (int i = 0; i < 9; i++) {
+            ItemStack stack = player.getInventory().getItem(i);
+            if (!stack.has(DataComponents.FOOD) || isRisky(stack)) continue;
+            releaseKeys(mc);
+            previousSlot = player.getInventory().getSelectedSlot();
+            player.getInventory().setSelectedSlot(i);
+            mc.gameMode.useItem(player, InteractionHand.MAIN_HAND);
+            mc.options.keyUse.setDown(true);
+            eating = true;
+            status = "Jedzenie";
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean isRisky(ItemStack s) {
+        return s.is(Items.ROTTEN_FLESH) || s.is(Items.SPIDER_EYE) || s.is(Items.PUFFERFISH)
+                || s.is(Items.POISONOUS_POTATO) || s.is(Items.CHICKEN) || s.is(Items.CHORUS_FRUIT)
+                || s.is(Items.SUSPICIOUS_STEW) || s.is(Items.GOLDEN_APPLE)
+                || s.is(Items.ENCHANTED_GOLDEN_APPLE);
+    }
+
+    private void finishEating(Minecraft mc) {
+        if (!eating) return;
+        eating = false;
+        mc.options.keyUse.setDown(false);
+        if (mc.player != null && previousSlot >= 0) mc.player.getInventory().setSelectedSlot(previousSlot);
+    }
+
+    private void setKeys(Minecraft mc, boolean forward, boolean back, boolean jump) {
+        mc.options.keyUp.setDown(forward);
+        mc.options.keyDown.setDown(back);
+        mc.options.keyJump.setDown(jump);
+        controlling = true;
+    }
+
+    /** Puszcza tylko klawisze wciśnięte przez bota, nie przeszkadza w ręcznej grze. */
+    private void releaseKeys(Minecraft mc) {
+        if (controlling) {
+            setKeys(mc, false, false, false);
+            controlling = false;
+        }
+    }
+
+    private void idle(Minecraft mc, String reason) {
+        status = reason;
+        finishEating(mc);
+        releaseKeys(mc);
+        clearTarget();
+    }
+
+    private void clearTarget() {
+        target = null;
+        path.clear();
+        nextPathTick = 0;
+    }
+
+    private void resetProgress(LocalPlayer player) {
+        lastProgressPos = player.position();
+        lastProgressTick = ticks;
+        stuckCount = 0;
+    }
+}

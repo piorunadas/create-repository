@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "automobhunter",
+  "version": "${version}",
+  "name": "AutoMobHunter",
+  "description": "Automatyczne polowanie na wybrane potwory.",
+  "environment": "client",
+  "entrypoints": { "client": ["pl.automobhunter.AutoMobHunterClient"] },
+  "depends": {
+    "fabricloader": ">=0.18.1",
+    "minecraft": "1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
