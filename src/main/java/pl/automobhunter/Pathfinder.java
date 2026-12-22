@@ -13,7 +13,7 @@ import java.util.*;
 
 /** A* po blokach: chodzenie, skok o 1 blok, zejscie do 3 blokow, plywanie. */
 public final class Pathfinder {
-    private static final int MAX_EXPANSIONS = 4000;
+    private static final int MAX_EXPANSIONS = 20000;
 
     private record Node(BlockPos pos, Node parent, double cost, double score) {}
 
