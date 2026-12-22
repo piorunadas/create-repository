@@ -31,7 +31,7 @@ public class HunterScreen extends Screen {
         this.config = config;
         this.hunter = hunter;
         for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
-            if (type.getCategory() == MobCategory.MONSTER) {
+            if (type.getCategory() != MobCategory.MISC || type == EntityType.SNOW_GOLEM || type == EntityType.IRON_GOLEM || type == EntityType.COPPER_GOLEM) {
                 mobs.add(new MobEntry(BuiltInRegistries.ENTITY_TYPE.getKey(type).toString(),
                         type.getDescription().getString()));
             }
