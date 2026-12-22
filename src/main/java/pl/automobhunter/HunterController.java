@@ -213,6 +213,9 @@ public class HunterController {
     /** Zwraca false, gdy nie da się dojść do celu. */
     private boolean moveTo(Minecraft mc, LocalPlayer player, Vec3 goal) {
         BlockPos start = BlockPos.containing(player.getX(), player.getY() + 0.2, player.getZ());
+        // na schodach nogi są "w środku" bloku: drogę liczymy od kratki wyżej
+        var feet = mc.level.getBlockState(start).getCollisionShape(mc.level, start);
+        if (!feet.isEmpty() && feet.max(net.minecraft.core.Direction.Axis.Y) > 0.5) start = start.above();
         if (ticks - lastProgressTick >= 40) {
             if (player.position().distanceToSqr(lastProgressPos) < 0.6) {
                 stuckCount++;
@@ -250,7 +253,7 @@ public class HunterController {
         }
         float error = lookAt(player, new Vec3(waypoint.x, player.getEyeY(), waypoint.z), 30);
         boolean jump = player.isInWater()
-                || (player.onGround() && (waypoint.y - player.getY() > 0.6 || player.horizontalCollision));
+                || (player.onGround() && (waypoint.y - player.getY() > 0.6 || player.horizontalCollision || stuckCount > 0));
         setKeys(mc, error < 45, false, jump);
         return true;
     }

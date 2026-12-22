@@ -16,6 +16,7 @@ public class AutoMobHunterClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        License.load();
         ModConfig config = ModConfig.load();
         HunterController hunter = new HunterController(config);
 
@@ -26,9 +27,16 @@ public class AutoMobHunterClient implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (openKey.consumeClick()) {
-                if (client.screen == null) client.setScreen(new HunterScreen(config, hunter));
+                if (client.screen == null) {
+                    client.setScreen(License.valid() ? new HunterScreen(config, hunter) : new LicenseScreen());
+                }
             }
-            hunter.tick(client);
+            if (License.valid()) {
+                License.remember();
+                hunter.tick(client);
+            } else if (hunter.isRunning()) {
+                hunter.stop("Licencja wygasła");
+            }
         });
 
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "hud"),
