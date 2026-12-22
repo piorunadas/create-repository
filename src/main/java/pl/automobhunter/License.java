@@ -3,6 +3,10 @@ package pl.automobhunter;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -10,7 +14,9 @@ import java.security.KeyFactory;
 import java.security.PublicKey;
 import java.security.Signature;
 import java.security.spec.X509EncodedKeySpec;
+import java.time.Duration;
 import java.util.Base64;
+import java.util.List;
 
 /** Kod = base64url("nick|koniec_w_sekundach") + "." + base64url(podpis). */
 public final class License {
@@ -19,6 +25,39 @@ public final class License {
     private static long expires;
     private static long lastSeen;
 
+    private static final String BLOCK_URL =
+            "https://raw.githubusercontent.com/piorunadas/blokady/main/blocked.txt";
+    private static final HttpClient HTTP = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(10)).build();
+    private static volatile List<String> blocked;
+    private static volatile long fetched;
+    private static long lastTry;
+    private static boolean tried;
+
+    private static void refresh() {
+        long t = System.nanoTime();
+        long wait = Duration.ofSeconds(blocked == null ? 30 : 300).toNanos();
+        if (tried && t - lastTry < wait) return;
+        tried = true;
+        lastTry = t;
+        HttpRequest request = HttpRequest.newBuilder(URI.create(BLOCK_URL))
+                .timeout(Duration.ofSeconds(10)).build();
+        HTTP.sendAsync(request, HttpResponse.BodyHandlers.ofString()).thenAccept(response -> {
+            if (response.statusCode() != 200) return;
+            blocked = response.body().lines().map(String::trim).filter(l -> !l.isEmpty()).toList();
+            fetched = System.nanoTime();
+        });
+    }
+
+    /** Bez świeżej listy (maks. 15 minut) mod nie działa. */
+    private static boolean allowed() {
+        refresh();
+        List<String> list = blocked;
+        if (list == null || System.nanoTime() - fetched > Duration.ofMinutes(15).toNanos()) return false;
+        String id = nick + "|" + expires;
+        return list.stream().noneMatch(l -> l.equalsIgnoreCase(nick) || l.equalsIgnoreCase(id));
+    }
+
     private License() {}
 
     private static Path file(String name) {
@@ -26,6 +65,7 @@ public final class License {
     }
 
     public static void load() {
+        refresh();
         try {
             if (Files.exists(file("automobhunter-time.txt"))) {
                 lastSeen = Long.parseLong(Files.readString(file("automobhunter-time.txt")).trim());
@@ -77,7 +117,8 @@ public final class License {
         long now = now();
         // cofnięty zegar o ponad godzinę = blokada
         return now < expires && now > lastSeen - 3600
-                && nick.equalsIgnoreCase(Minecraft.getInstance().getUser().getName());
+                && nick.equalsIgnoreCase(Minecraft.getInstance().getUser().getName())
+                && allowed();
     }
 
     /** Co minutę zapamiętuje czas, żeby cofanie zegara nie przedłużało kodu. */

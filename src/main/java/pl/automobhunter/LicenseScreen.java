@@ -20,7 +20,7 @@ public class LicenseScreen extends Screen {
         addRenderableWidget(box);
         addRenderableWidget(Button.builder(Component.literal("Aktywuj"), b -> {
             if (License.activate(box.getValue())) onClose();
-            else message = "Zły kod, inny nick albo kod wygasł";
+            else message = "Zły, wygasły lub zablokowany kod, inny nick albo brak sieci";
         }).bounds(width / 2 - 60, height / 2 + 18, 120, 20).build());
     }
 
