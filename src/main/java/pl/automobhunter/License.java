@@ -60,6 +60,11 @@ public final class License {
 
     private License() {}
 
+    public static void logout() {
+        nick = "";
+        expires = 0;
+    }
+
     private static Path file(String name) {
         return FabricLoader.getInstance().getConfigDir().resolve(name);
     }
@@ -70,9 +75,6 @@ public final class License {
             if (Files.exists(file("automobhunter-time.txt"))) {
                 lastSeen = Long.parseLong(Files.readString(file("automobhunter-time.txt")).trim());
             }
-            if (Files.exists(file("automobhunter-license.txt"))) {
-                accept(Files.readString(file("automobhunter-license.txt")));
-            }
         } catch (Exception ignored) {
             // uszkodzony plik = brak licencji
         }
@@ -82,7 +84,6 @@ public final class License {
     public static boolean activate(String code) {
         if (!accept(code) || !valid()) return false;
         try {
-            Files.writeString(file("automobhunter-license.txt"), code.trim());
             Files.writeString(file("automobhunter-time.txt"), Long.toString(Math.max(lastSeen, now())));
         } catch (Exception ignored) {
             // kod działa do zamknięcia gry

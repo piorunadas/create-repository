@@ -292,10 +292,15 @@ public class HunterController {
             finishEating(mc);
             return false;
         }
-        if (player.getFoodData().getFoodLevel() > config.hungerThreshold) return false;
+        int food = player.getFoodData().getFoodLevel();
+        boolean hungry = food <= config.hungerThreshold;
+        boolean hurt = player.getHealth() <= config.heartThreshold * 2;
+        if (!hungry && !hurt) return false;
         for (int i = 0; i < 9; i++) {
             ItemStack stack = player.getInventory().getItem(i);
             if (!stack.has(DataComponents.FOOD) || isRisky(stack)) continue;
+            // przy pełnym głodzie da się zjeść tylko np. złote jabłko
+            if (food >= 20 && !stack.get(DataComponents.FOOD).canAlwaysEat()) continue;
             releaseKeys(mc);
             previousSlot = player.getInventory().getSelectedSlot();
             player.getInventory().setSelectedSlot(i);

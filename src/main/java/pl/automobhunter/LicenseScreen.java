@@ -18,10 +18,19 @@ public class LicenseScreen extends Screen {
         EditBox box = new EditBox(font, width / 2 - 150, height / 2 - 10, 300, 20, Component.literal("Kod"));
         box.setMaxLength(400);
         addRenderableWidget(box);
-        addRenderableWidget(Button.builder(Component.literal("Aktywuj"), b -> {
+        addRenderableWidget(Button.builder(Component.literal("§aZaloguj"), b -> {
             if (License.activate(box.getValue())) onClose();
             else message = "Zły, wygasły lub zablokowany kod, inny nick albo brak sieci";
         }).bounds(width / 2 - 60, height / 2 + 18, 120, 20).build());
+    }
+
+    @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
+        int x = width / 2, y = height / 2;
+        g.fill(0, 0, width, height, 0x80000000);
+        g.fill(x - 161, y - 57, x + 161, y + 49, 0xFF5CE1A6);
+        g.fill(x - 160, y - 56, x + 160, y + 48, 0xF20F1218);
+        g.fill(x - 160, y - 56, x + 160, y - 36, 0xFF1F2430);
     }
 
     @Override

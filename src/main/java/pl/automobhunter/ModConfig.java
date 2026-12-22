@@ -23,6 +23,7 @@ public class ModConfig {
     public boolean autoEat = true;
     public int hungerThreshold = 14;
     public boolean stopOnDeath = true;
+    public int heartThreshold = 6;
     public boolean huntingEnabled = true;
 
     private static Path file() {
@@ -37,6 +38,8 @@ public class ModConfig {
                     if (c.selectedMobs == null) c.selectedMobs = new HashSet<>();
                     c.searchRange = Math.max(8, Math.min(64, c.searchRange));
                     c.attackDistance = Math.max(1.5, Math.min(3.0, c.attackDistance));
+                    c.hungerThreshold = Math.max(0, Math.min(19, c.hungerThreshold));
+                    c.heartThreshold = Math.max(0, Math.min(10, c.heartThreshold));
                     return c;
                 }
             }

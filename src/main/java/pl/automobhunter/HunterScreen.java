@@ -42,7 +42,7 @@ public class HunterScreen extends Screen {
     @Override
     protected void init() {
         panelW = Math.min(420, width - 8);
-        panelH = Math.min(230, height - 8);
+        panelH = Math.min(210, height - 8);
         left = (width - panelW) / 2;
         top = (height - panelH) / 2;
         listW = panelW / 2 - 12;
@@ -67,20 +67,32 @@ public class HunterScreen extends Screen {
         addRenderableWidget(new Slider(x, top + 22, w, (config.searchRange - 8) / 56.0,
                 v -> config.searchRange = 8 + (int) Math.round(v * 56),
                 () -> "Zasięg: " + config.searchRange + " bloków"));
-        addRenderableWidget(new Slider(x, top + 42, w, (config.attackDistance - 1.5) / 1.5,
+        addRenderableWidget(new Slider(x, top + 40, w, (config.attackDistance - 1.5) / 1.5,
                 v -> config.attackDistance = Math.round((1.5 + v * 1.5) * 10) / 10.0,
                 () -> "Dystans ataku: " + config.attackDistance));
-        toggle("Polowanie", x, top + 62, w, () -> config.huntingEnabled, v -> config.huntingEnabled = v);
-        toggle("Zbieraj przedmioty", x, top + 82, w, () -> config.pickupItems, v -> config.pickupItems = v);
-        toggle("Automatyczne jedzenie", x, top + 102, w, () -> config.autoEat, v -> config.autoEat = v);
-        toggle("Stop po śmierci", x, top + 122, w, () -> config.stopOnDeath, v -> config.stopOnDeath = v);
+        addRenderableWidget(new Slider(x, top + 58, w, config.heartThreshold / 10.0,
+                v -> config.heartThreshold = (int) Math.round(v * 10),
+                () -> "§c❤ §fJedz od: " + config.heartThreshold + " serc"));
+        addRenderableWidget(new Slider(x, top + 76, w, config.hungerThreshold / 19.0,
+                v -> config.hungerThreshold = (int) Math.round(v * 19),
+                () -> "§6Głód §fod: " + config.hungerThreshold / 2.0 + " udek"));
 
         int bw = (w - 4) / 2;
-        button("§aSTART", x, top + 146, bw, () -> {
+        toggle("Polowanie", x, top + 96, bw, () -> config.huntingEnabled, v -> config.huntingEnabled = v);
+        toggle("Zbieranie", x + bw + 4, top + 96, bw, () -> config.pickupItems, v -> config.pickupItems = v);
+        toggle("Jedzenie", x, top + 116, bw, () -> config.autoEat, v -> config.autoEat = v);
+        toggle("Stop zgon", x + bw + 4, top + 116, bw, () -> config.stopOnDeath, v -> config.stopOnDeath = v);
+
+        button("§a▶ START", x, top + 138, bw, () -> {
             config.save();
             hunter.start();
         });
-        button("§cSTOP", x + bw + 4, top + 146, bw, () -> hunter.stop("Zatrzymany"));
+        button("§c■ STOP", x + bw + 4, top + 138, bw, () -> hunter.stop("Zatrzymany"));
+        addRenderableWidget(Button.builder(Component.literal("§cWyloguj"), btn -> {
+            hunter.stop("Wylogowano");
+            License.logout();
+            onClose();
+        }).bounds(left + panelW - 56, top + 2, 52, 14).build());
         refreshList();
     }
 
@@ -153,10 +165,11 @@ public class HunterScreen extends Screen {
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
         g.fill(0, 0, width, height, 0x80000000);
-        g.fill(left - 1, top - 1, left + panelW + 1, top + panelH + 1, 0xFF3A4152);
-        g.fill(left, top, left + panelW, top + panelH, 0xF2141720);
+        g.fill(left - 1, top - 1, left + panelW + 1, top + panelH + 1, 0xFF5CE1A6);
+        g.fill(left, top, left + panelW, top + panelH, 0xF20F1218);
         g.fill(left, top, left + panelW, top + 17, 0xFF1F2430);
         g.fill(left, top + 17, left + panelW, top + 18, 0xFF5CE1A6);
+        g.fill(left + panelW / 2 + 2, top + 160, left + panelW - 6, top + panelH - 6, 0xFF1A1F2B);
         g.fill(left + panelW / 2 - 1, top + 22, left + panelW / 2, top + panelH - 6, 0xFF2C3240);
     }
 
@@ -165,10 +178,10 @@ public class HunterScreen extends Screen {
         super.render(g, mouseX, mouseY, delta);
         g.drawCenteredString(font, title, width / 2, top + 5, 0xFFFFFFFF);
         int x = left + panelW / 2 + 4;
-        g.drawString(font, "Status: " + hunter.status(), x, top + 172, 0xFF5CE1A6);
-        g.drawString(font, hunter.targetInfo(), x, top + 184, 0xFFFFFFFF);
+        g.drawString(font, "Status: " + hunter.status(), x, top + 164, 0xFF5CE1A6);
+        g.drawString(font, hunter.targetInfo(), x, top + 176, 0xFFFFFFFF);
         g.drawString(font, "Wybrane: " + config.selectedMobs.size() + "/" + mobs.size(),
-                x, top + 196, 0xFF9AA4B8);
+                x, top + 188, 0xFF9AA4B8);
     }
 
     @Override
