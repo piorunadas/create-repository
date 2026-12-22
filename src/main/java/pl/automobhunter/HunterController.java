@@ -166,11 +166,19 @@ public class HunterController {
         }
 
         status = "Zbliżanie się do celu";
-        if (!moveTo(mc, player, target.position())) {
-            ignored.put(target.getId(), ticks + 300);
+        boolean moving = moveTo(mc, player, target.position());
+        // po nowym wyznaczeniu drogi: czy z jej końca da się w ogóle dosięgnąć celu?
+        if (!moving || (nextPathTick == ticks + 20 && !canReachFromPathEnd(player, reach))) {
+            ignored.put(target.getId(), ticks + 600);
             clearTarget();
             releaseKeys(mc);
         }
+    }
+
+    private boolean canReachFromPathEnd(LocalPlayer player, double reach) {
+        Vec3 end = path.isEmpty() ? player.position() : Vec3.atBottomCenterOf(path.get(path.size() - 1));
+        Vec3 eyes = end.add(0, player.getEyeHeight(), 0);
+        return target.getBoundingBox().distanceToSqr(eyes) <= reach * reach;
     }
 
     private boolean collectLoot(Minecraft mc, LocalPlayer player) {
