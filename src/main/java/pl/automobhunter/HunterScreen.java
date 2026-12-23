@@ -86,6 +86,13 @@ public class HunterScreen extends Screen {
         toggle("Woda", x, top + 136, bw, () -> config.enterWater, v -> config.enterWater = v);
         toggle("Ścieżka", x + bw + 4, top + 136, bw, () -> config.showPath, v -> config.showPath = v);
 
+        addRenderableWidget(Button.builder(Component.literal(ModConfig.COLOR_NAMES[config.guiColor]), btn -> {
+            config.guiColor = (config.guiColor + 1) % ModConfig.COLORS.length;
+            ModConfig.accent = ModConfig.COLORS[config.guiColor];
+            btn.setMessage(Component.literal(ModConfig.COLOR_NAMES[config.guiColor]));
+            config.save();
+        }).bounds(left + 4, top + 2, 64, 14).build());
+
         button("§a▶ START", x, top + 158, bw, () -> {
             config.save();
             hunter.start();
@@ -168,10 +175,10 @@ public class HunterScreen extends Screen {
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
         g.fill(0, 0, width, height, 0x80000000);
-        g.fill(left - 1, top - 1, left + panelW + 1, top + panelH + 1, 0xFF5CE1A6);
+        g.fill(left - 1, top - 1, left + panelW + 1, top + panelH + 1, ModConfig.accent);
         g.fill(left, top, left + panelW, top + panelH, 0xF20F1218);
         g.fill(left, top, left + panelW, top + 17, 0xFF1F2430);
-        g.fill(left, top + 17, left + panelW, top + 18, 0xFF5CE1A6);
+        g.fill(left, top + 17, left + panelW, top + 18, ModConfig.accent);
         g.fill(left + panelW / 2 + 2, top + 180, left + panelW - 6, top + panelH - 6, 0xFF1A1F2B);
         g.fill(left + panelW / 2 - 1, top + 22, left + panelW / 2, top + panelH - 6, 0xFF2C3240);
     }
@@ -181,7 +188,7 @@ public class HunterScreen extends Screen {
         super.render(g, mouseX, mouseY, delta);
         g.drawCenteredString(font, title, width / 2, top + 5, 0xFFFFFFFF);
         int x = left + panelW / 2 + 4;
-        g.drawString(font, "Status: " + hunter.status(), x, top + 184, 0xFF5CE1A6);
+        g.drawString(font, "Status: " + hunter.status(), x, top + 184, ModConfig.accent);
         g.drawString(font, hunter.targetInfo(), x, top + 196, 0xFFFFFFFF);
         g.drawString(font, "Wybrane: " + config.selectedMobs.size() + "/" + mobs.size(),
                 x, top + 208, 0xFF9AA4B8);

@@ -28,7 +28,7 @@ public class LicenseScreen extends Screen {
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
         int x = width / 2, y = height / 2;
         g.fill(0, 0, width, height, 0x80000000);
-        g.fill(x - 161, y - 57, x + 161, y + 49, 0xFF5CE1A6);
+        g.fill(x - 161, y - 57, x + 161, y + 49, ModConfig.accent);
         g.fill(x - 160, y - 56, x + 160, y + 48, 0xF20F1218);
         g.fill(x - 160, y - 56, x + 160, y - 36, 0xFF1F2430);
     }
@@ -37,7 +37,7 @@ public class LicenseScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
         super.render(g, mouseX, mouseY, delta);
         g.drawCenteredString(font, title, width / 2, height / 2 - 44, 0xFFFFFFFF);
-        g.drawCenteredString(font, message, width / 2, height / 2 - 28, 0xFF5CE1A6);
+        g.drawCenteredString(font, message, width / 2, height / 2 - 28, ModConfig.accent);
     }
 
     @Override

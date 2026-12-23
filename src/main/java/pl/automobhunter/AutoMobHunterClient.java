@@ -50,7 +50,7 @@ public class AutoMobHunterClient implements ClientModInitializer {
         String target = hunter.targetInfo();
         int width = Math.max(mc.font.width(status), mc.font.width(target)) + 12;
         g.fill(4, 4, 4 + width, target.isEmpty() ? 20 : 32, 0xB0101218);
-        g.drawString(mc.font, status, 10, 8, 0xFF5CE1A6);
+        g.drawString(mc.font, status, 10, 8, ModConfig.accent);
         if (!target.isEmpty()) g.drawString(mc.font, target, 10, 20, 0xFFFFFFFF);
     }
 }

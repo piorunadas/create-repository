@@ -25,6 +25,11 @@ public class ModConfig {
     public boolean stopOnDeath = true;
     public boolean enterWater = false;
     public boolean showPath = true;
+    public int guiColor = 0;
+
+    public static final int[] COLORS = {0xFF5CE1A6, 0xFF8B5CF6, 0xFF3B82F6, 0xFFEF4444, 0xFFF97316, 0xFFEC4899};
+    public static final String[] COLOR_NAMES = {"Miętowy", "Fiolet", "Niebieski", "Czerwony", "Pomarańcz", "Róż"};
+    public static int accent = COLORS[0];
     public int heartThreshold = 6;
     public boolean huntingEnabled = true;
 
@@ -42,6 +47,8 @@ public class ModConfig {
                     c.attackDistance = Math.max(1.5, Math.min(3.0, c.attackDistance));
                     c.hungerThreshold = Math.max(0, Math.min(19, c.hungerThreshold));
                     c.heartThreshold = Math.max(0, Math.min(10, c.heartThreshold));
+                    c.guiColor = Math.floorMod(c.guiColor, COLORS.length);
+                    accent = COLORS[c.guiColor];
                     return c;
                 }
             }
