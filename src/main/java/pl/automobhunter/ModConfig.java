@@ -23,6 +23,8 @@ public class ModConfig {
     public boolean autoEat = true;
     public int hungerThreshold = 14;
     public boolean stopOnDeath = true;
+    public boolean enterWater = false;
+    public boolean showPath = true;
     public int heartThreshold = 6;
     public boolean huntingEnabled = true;
 

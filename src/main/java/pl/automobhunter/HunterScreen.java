@@ -42,7 +42,7 @@ public class HunterScreen extends Screen {
     @Override
     protected void init() {
         panelW = Math.min(420, width - 8);
-        panelH = Math.min(210, height - 8);
+        panelH = Math.min(230, height - 8);
         left = (width - panelW) / 2;
         top = (height - panelH) / 2;
         listW = panelW / 2 - 12;
@@ -83,11 +83,14 @@ public class HunterScreen extends Screen {
         toggle("Jedzenie", x, top + 116, bw, () -> config.autoEat, v -> config.autoEat = v);
         toggle("Stop zgon", x + bw + 4, top + 116, bw, () -> config.stopOnDeath, v -> config.stopOnDeath = v);
 
-        button("§a▶ START", x, top + 138, bw, () -> {
+        toggle("Woda", x, top + 136, bw, () -> config.enterWater, v -> config.enterWater = v);
+        toggle("Ścieżka", x + bw + 4, top + 136, bw, () -> config.showPath, v -> config.showPath = v);
+
+        button("§a▶ START", x, top + 158, bw, () -> {
             config.save();
             hunter.start();
         });
-        button("§c■ STOP", x + bw + 4, top + 138, bw, () -> hunter.stop("Zatrzymany"));
+        button("§c■ STOP", x + bw + 4, top + 158, bw, () -> hunter.stop("Zatrzymany"));
         addRenderableWidget(Button.builder(Component.literal("§cWyloguj"), btn -> {
             hunter.stop("Wylogowano");
             License.logout();
@@ -169,7 +172,7 @@ public class HunterScreen extends Screen {
         g.fill(left, top, left + panelW, top + panelH, 0xF20F1218);
         g.fill(left, top, left + panelW, top + 17, 0xFF1F2430);
         g.fill(left, top + 17, left + panelW, top + 18, 0xFF5CE1A6);
-        g.fill(left + panelW / 2 + 2, top + 160, left + panelW - 6, top + panelH - 6, 0xFF1A1F2B);
+        g.fill(left + panelW / 2 + 2, top + 180, left + panelW - 6, top + panelH - 6, 0xFF1A1F2B);
         g.fill(left + panelW / 2 - 1, top + 22, left + panelW / 2, top + panelH - 6, 0xFF2C3240);
     }
 
@@ -178,10 +181,10 @@ public class HunterScreen extends Screen {
         super.render(g, mouseX, mouseY, delta);
         g.drawCenteredString(font, title, width / 2, top + 5, 0xFFFFFFFF);
         int x = left + panelW / 2 + 4;
-        g.drawString(font, "Status: " + hunter.status(), x, top + 164, 0xFF5CE1A6);
-        g.drawString(font, hunter.targetInfo(), x, top + 176, 0xFFFFFFFF);
+        g.drawString(font, "Status: " + hunter.status(), x, top + 184, 0xFF5CE1A6);
+        g.drawString(font, hunter.targetInfo(), x, top + 196, 0xFFFFFFFF);
         g.drawString(font, "Wybrane: " + config.selectedMobs.size() + "/" + mobs.size(),
-                x, top + 188, 0xFF9AA4B8);
+                x, top + 208, 0xFF9AA4B8);
     }
 
     @Override

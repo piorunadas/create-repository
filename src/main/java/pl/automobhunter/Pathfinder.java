@@ -19,8 +19,11 @@ public final class Pathfinder {
 
     private Pathfinder() {}
 
+    private static boolean water = true;
+
     /** Zwraca droge do celu lub do najblizszego osiagalnego punktu (moze byc pusta). */
-    public static List<BlockPos> find(Level level, BlockPos start, BlockPos goal) {
+    public static List<BlockPos> find(Level level, BlockPos start, BlockPos goal, boolean allowWater) {
+        water = allowWater;
         PriorityQueue<Node> open = new PriorityQueue<>(Comparator.comparingDouble(Node::score));
         Map<BlockPos, Double> best = new HashMap<>();
         Node first = new Node(start, null, 0, heuristic(start, goal));
@@ -83,6 +86,8 @@ public final class Pathfinder {
 
     private static boolean standable(Level level, BlockPos pos) {
         if (dangerous(level.getBlockState(pos)) || dangerous(level.getBlockState(pos.below()))) return false;
+        if (!water && (level.getFluidState(pos).is(FluidTags.WATER)
+                || level.getFluidState(pos.below()).is(FluidTags.WATER))) return false;
         VoxelShape feet = level.getBlockState(pos).getCollisionShape(level, pos);
         boolean lowBlock = !feet.isEmpty() && feet.max(Direction.Axis.Y) <= 0.5;
         if (!feet.isEmpty() && !lowBlock) return false;
@@ -94,6 +99,7 @@ public final class Pathfinder {
 
     private static boolean passable(Level level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
+        if (!water && state.getFluidState().is(FluidTags.WATER)) return false;
         return !dangerous(state) && state.getCollisionShape(level, pos).isEmpty();
     }
 

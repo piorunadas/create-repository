@@ -4,6 +4,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.util.Mth;
@@ -112,14 +113,11 @@ public class HunterController {
 
         if (lootPos != null && collectLoot(mc, player)) return;
 
-        if (ticks >= nextSearchTick) {
+        // cel zostaje, aż zginie, ucieknie za daleko albo okaże się nieosiągalny
+        if (target == null && ticks >= nextSearchTick) {
             nextSearchTick = ticks + 10;
-            LivingEntity nearest = findNearest(mc, player);
-            if (nearest != target) {
-                clearTarget();
-                target = nearest;
-                resetProgress(player);
-            }
+            target = findNearest(mc, player);
+            if (target != null) resetProgress(player);
         }
         if (target == null) {
             idle(mc, config.selectedMobs.isEmpty() ? "Nie zaznaczono potworów" : "Czekam na potwory...");
@@ -130,18 +128,48 @@ public class HunterController {
 
     private LivingEntity findNearest(Minecraft mc, LocalPlayer player) {
         ignored.values().removeIf(until -> until <= ticks);
-        LivingEntity result = null;
-        double bestDist = (double) config.searchRange * config.searchRange;
+        List<LivingEntity> found = new ArrayList<>();
+        double range = (double) config.searchRange * config.searchRange;
         for (Entity e : mc.level.entitiesForRendering()) {
             if (!(e instanceof LivingEntity living) || !living.isAlive() || ignored.containsKey(e.getId())) continue;
             String id = BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString();
-            double dist = player.distanceToSqr(e);
-            if (dist <= bestDist && config.selectedMobs.contains(id)) {
-                bestDist = dist;
-                result = living;
-            }
+            if (player.distanceToSqr(e) <= range && config.selectedMobs.contains(id)) found.add(living);
         }
-        return result;
+        found.sort(Comparator.comparingDouble(player::distanceToSqr));
+        double reach = player.entityInteractionRange();
+        int checked = 0;
+        for (LivingEntity mob : found) {
+            if (player.hasLineOfSight(mob)
+                    && mob.getBoundingBox().distanceToSqr(player.getEyePosition()) <= reach * reach) return mob;
+            // najpierw sprawdzamy, czy w ogóle da się dojść (max 3 próby naraz, żeby nie lagowało)
+            if (checked++ >= 3) break;
+            List<BlockPos> way = findPath(mc, player, startPos(mc, player), mob.position());
+            Vec3 end = way.isEmpty() ? player.position() : Vec3.atBottomCenterOf(way.get(way.size() - 1));
+            if (mob.getBoundingBox().distanceToSqr(end.add(0, player.getEyeHeight(), 0)) <= reach * reach) return mob;
+            ignored.put(mob.getId(), ticks + 600);
+        }
+        return null;
+    }
+
+    private List<BlockPos> findPath(Minecraft mc, LocalPlayer player, BlockPos start, Vec3 goal) {
+        return Pathfinder.find(mc.level, start, BlockPos.containing(goal.x, goal.y + 0.2, goal.z),
+                config.enterWater || player.isInWater());
+    }
+
+    private BlockPos startPos(Minecraft mc, LocalPlayer player) {
+        BlockPos start = BlockPos.containing(player.getX(), player.getY() + 0.2, player.getZ());
+        // na schodach nogi są "w środku" bloku: drogę liczymy od kratki wyżej
+        var feet = mc.level.getBlockState(start).getCollisionShape(mc.level, start);
+        if (!feet.isEmpty() && feet.max(net.minecraft.core.Direction.Axis.Y) > 0.5) start = start.above();
+        return start;
+    }
+
+    private void showPath(Minecraft mc) {
+        if (!config.showPath || ticks % 8 != 0) return;
+        for (int i = pathIndex; i < path.size(); i++) {
+            BlockPos p = path.get(i);
+            mc.level.addParticle(ParticleTypes.HAPPY_VILLAGER, p.getX() + 0.5, p.getY() + 0.2, p.getZ() + 0.5, 0, 0, 0);
+        }
     }
 
     private void hunt(Minecraft mc, LocalPlayer player) {
@@ -212,10 +240,7 @@ public class HunterController {
 
     /** Zwraca false, gdy nie da się dojść do celu. */
     private boolean moveTo(Minecraft mc, LocalPlayer player, Vec3 goal) {
-        BlockPos start = BlockPos.containing(player.getX(), player.getY() + 0.2, player.getZ());
-        // na schodach nogi są "w środku" bloku: drogę liczymy od kratki wyżej
-        var feet = mc.level.getBlockState(start).getCollisionShape(mc.level, start);
-        if (!feet.isEmpty() && feet.max(net.minecraft.core.Direction.Axis.Y) > 0.5) start = start.above();
+        BlockPos start = startPos(mc, player);
         if (ticks - lastProgressTick >= 40) {
             if (player.position().distanceToSqr(lastProgressPos) < 0.6) {
                 stuckCount++;
@@ -229,7 +254,7 @@ public class HunterController {
             if (stuckCount >= 3) return false;
         }
         if (ticks >= nextPathTick || (pathIndex >= path.size() && ticks >= nextPathTick - 10)) {
-            path = Pathfinder.find(mc.level, start, BlockPos.containing(goal.x, goal.y + 0.2, goal.z));
+            path = findPath(mc, player, start, goal);
             pathIndex = 0;
             nextPathTick = ticks + 20;
         }
@@ -240,6 +265,7 @@ public class HunterController {
             if (dx * dx + dz * dz > 0.2 || Math.abs(p.getY() - player.getY()) > 1.2) break;
             pathIndex++;
         }
+        showPath(mc);
         Vec3 waypoint;
         if (pathIndex < path.size()) {
             BlockPos p = path.get(pathIndex);
