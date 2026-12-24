@@ -3,6 +3,12 @@ package pl.automobhunter;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.inventory.ShulkerBoxMenu;
+import net.minecraft.world.inventory.ClickType;
+import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -39,6 +45,8 @@ public class HunterController {
     private Vec3 lootPos;
     private int lootUntil;
     private int previousSlot = -1;
+    private int kills, stashStep, stashTime;
+    private BlockPos box;
 
     public HunterController(ModConfig config) {
         this.config = config;
@@ -65,6 +73,8 @@ public class HunterController {
         Minecraft mc = Minecraft.getInstance();
         running = false;
         status = reason;
+        if (stashStep != 0) mc.options.keyAttack.setDown(false);
+        stashStep = 0;
         finishEating(mc);
         releaseKeys(mc);
         clearTarget();
@@ -84,6 +94,10 @@ public class HunterController {
             else idle(mc, "Oczekiwanie na odrodzenie");
             return;
         }
+        if (stashStep != 0) {
+            stash(mc, player);
+            return;
+        }
         // inne okna (ekwipunek, czat, skrzynia) wstrzymują bota
         if (mc.screen != null && !(mc.screen instanceof HunterScreen)) {
             idle(mc, "Pauza (otwarte okno)");
@@ -101,6 +115,7 @@ public class HunterController {
         }
 
         if (target != null && (!target.isAlive() || target.isRemoved())) {
+            if (target.isDeadOrDying()) kills++;
             if (config.pickupItems) {
                 lootPos = target.position();
                 lootUntil = ticks + 160;
@@ -113,6 +128,16 @@ public class HunterController {
 
         if (lootPos != null && collectLoot(mc, player)) return;
 
+        if (config.stashEnabled && kills >= config.stashEvery && mc.screen == null) {
+            kills = 0;
+            if (hasStashItems(player) && shulkerSlot(player) >= 0) {
+                releaseKeys(mc);
+                clearTarget();
+                next(1);
+                return;
+            }
+        }
+
         // cel zostaje, aż zginie, ucieknie za daleko albo okaże się nieosiągalny
         if (target == null && ticks >= nextSearchTick) {
             nextSearchTick = ticks + 10;
@@ -124,6 +149,74 @@ public class HunterController {
             return;
         }
         hunt(mc, player);
+    }
+
+    private static int shulkerSlot(LocalPlayer player) {
+        for (int i = 0; i < 9; i++) {
+            if (player.getInventory().getItem(i).getItem() instanceof BlockItem item
+                    && item.getBlock() instanceof ShulkerBoxBlock) return i;
+        }
+        return -1;
+    }
+
+    private boolean wanted(ItemStack s) {
+        return !s.isEmpty() && config.stashItems.contains(BuiltInRegistries.ITEM.getKey(s.getItem()).toString());
+    }
+
+    private boolean hasStashItems(LocalPlayer player) {
+        for (int i = 0; i < 36; i++) if (wanted(player.getInventory().getItem(i))) return true;
+        return false;
+    }
+
+    private void next(int step) {
+        stashStep = step;
+        stashTime = ticks;
+    }
+
+    // 1 otwórz z ręki (patrząc w niebo), 2 poczekaj na okno, 3 przełóż i zamknij
+    private void stash(Minecraft mc, LocalPlayer player) {
+        status = "Pakuję do shulkera...";
+        int age = ticks - stashTime;
+        if (age > 200) {
+            stop("Shulker: nie udało się spakować");
+            return;
+        }
+        boolean open = player.containerMenu != player.inventoryMenu;
+        if (stashStep == 1) {
+            if (age < 10) return;
+            int slot = shulkerSlot(player);
+            if (slot < 0) {
+                stashStep = 0;
+                return;
+            }
+            player.getInventory().setSelectedSlot(slot);
+            player.setXRot(-90);
+            next(2);
+        } else if (stashStep == 2) {
+            if (open) next(3);
+            // chwila przerwy, żeby serwer dostał nowy obrót głowy
+            else if (age % 20 == 5) mc.gameMode.useItem(player, InteractionHand.MAIN_HAND);
+        } else {
+            if (!open) {
+                stashStep = 0;
+                return;
+            }
+            if (age < 6 || age % 3 != 0) return;
+            var menu = player.containerMenu;
+            int top = menu.slots.size() - 36;
+            for (int i = top; i < menu.slots.size(); i++) {
+                ItemStack item = menu.slots.get(i).getItem();
+                boolean fits = menu.slots.subList(0, top).stream().anyMatch(t -> !t.hasItem()
+                        || ItemStack.isSameItemSameComponents(t.getItem(), item)
+                        && t.getItem().getCount() < item.getMaxStackSize());
+                if (wanted(item) && fits) {
+                    mc.gameMode.handleInventoryMouseClick(menu.containerId, i, 0, ClickType.QUICK_MOVE, player);
+                    return;
+                }
+            }
+            player.closeContainer();
+            stashStep = 0;
+        }
     }
 
     private LivingEntity findNearest(Minecraft mc, LocalPlayer player) {

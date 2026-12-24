@@ -93,6 +93,9 @@ public class HunterScreen extends Screen {
             config.save();
         }).bounds(left + 4, top + 2, 64, 14).build());
 
+        addRenderableWidget(Button.builder(Component.literal("Shulker"), btn -> minecraft.setScreen(new StashScreen(config)))
+                .bounds(left + 72, top + 2, 46, 14).build());
+
         button("§a▶ START", x, top + 158, bw, () -> {
             config.save();
             hunter.start();

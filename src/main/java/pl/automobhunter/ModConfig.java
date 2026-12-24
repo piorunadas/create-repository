@@ -26,6 +26,9 @@ public class ModConfig {
     public boolean enterWater = false;
     public boolean showPath = true;
     public int guiColor = 0;
+    public boolean stashEnabled = false;
+    public int stashEvery = 5;
+    public java.util.Set<String> stashItems = new java.util.LinkedHashSet<>();
 
     public static final int[] COLORS = {0xFF5CE1A6, 0xFF8B5CF6, 0xFF3B82F6, 0xFFEF4444, 0xFFF97316, 0xFFEC4899};
     public static final String[] COLOR_NAMES = {"Miętowy", "Fiolet", "Niebieski", "Czerwony", "Pomarańcz", "Róż"};
