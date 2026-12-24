@@ -46,7 +46,7 @@ public class HunterController {
     private int lootUntil;
     private int previousSlot = -1;
     private int kills, stashStep, stashTime;
-    private BlockPos box;
+    private int msgTicks;
 
     public HunterController(ModConfig config) {
         this.config = config;
@@ -64,6 +64,7 @@ public class HunterController {
 
     public void start() {
         running = true;
+        msgTicks = 0;
         status = "Szukanie...";
         ignored.clear();
         nextSearchTick = 0;
@@ -93,6 +94,12 @@ public class HunterController {
             if (config.stopOnDeath) stop("Zatrzymany po śmierci");
             else idle(mc, "Oczekiwanie na odrodzenie");
             return;
+        }
+        if (config.msgEnabled && !config.msgText.isBlank() && ++msgTicks >= Math.max(30, config.msgEvery) * 20) {
+            msgTicks = 0;
+            String text = config.msgText.trim();
+            if (text.startsWith("/")) player.connection.sendCommand(text.substring(1));
+            else player.connection.sendChat(text);
         }
         if (stashStep != 0) {
             stash(mc, player);

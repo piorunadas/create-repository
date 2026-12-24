@@ -26,6 +26,9 @@ public class ModConfig {
     public boolean enterWater = false;
     public boolean showPath = true;
     public int guiColor = 0;
+    public boolean msgEnabled = false;
+    public String msgText = "";
+    public int msgEvery = 120;
     public boolean stashEnabled = false;
     public int stashEvery = 5;
     public java.util.Set<String> stashItems = new java.util.LinkedHashSet<>();
